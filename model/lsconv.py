@@ -18,8 +18,9 @@ class LightLKP(nn.Module):
         lks: Large kernel size (default: 5)
         sks: Small kernel size (default: 3)
         groups: Number of groups for weight sharing (default: 4)
+        act_type: Activation function type ('relu', 'silu', 'gelu', 'leaky_relu')
     """
-    def __init__(self, dim, lks=5, sks=3, groups=4):
+    def __init__(self, dim, lks=5, sks=3, groups=4, act_type='silu'):
         super().__init__()
         self.dim = dim
         self.sks = sks
@@ -27,7 +28,16 @@ class LightLKP(nn.Module):
 
         # Feature transformation
         self.cv1 = nn.Conv2d(dim, dim, 1)
-        self.act = nn.ReLU(inplace=True)
+
+        # Select activation function
+        if act_type == 'silu':
+            self.act = nn.SiLU(inplace=True)  # Swish activation - smooth and better gradients
+        elif act_type == 'gelu':
+            self.act = nn.GELU()
+        elif act_type == 'leaky_relu':
+            self.act = nn.LeakyReLU(0.2, inplace=True)
+        else:  # relu
+            self.act = nn.ReLU(inplace=True)
 
         # Large kernel depthwise convolution for "See Large"
         self.dw_conv = nn.Conv2d(dim, dim, lks, padding=lks//2, groups=dim)
@@ -108,10 +118,11 @@ class LightLSConv(nn.Module):
         lks: Large kernel size (default: 5)
         sks: Small kernel size (default: 3)
         groups: Number of groups for weight sharing (default: 4)
+        act_type: Activation function type ('relu', 'silu', 'gelu', 'leaky_relu')
     """
-    def __init__(self, dim, lks=5, sks=3, groups=4):
+    def __init__(self, dim, lks=5, sks=3, groups=4, act_type='silu'):
         super().__init__()
-        self.lkp = LightLKP(dim, lks, sks, groups)
+        self.lkp = LightLKP(dim, lks, sks, groups, act_type=act_type)
         self.ska = SKA_Pytorch()
         self.bn = nn.BatchNorm2d(dim)
 

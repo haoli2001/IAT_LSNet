@@ -1,5 +1,6 @@
 """
 Data loader for LOL-v1 dataset
+Enhanced with noise augmentation and color jitter
 """
 import os
 import os.path as osp
@@ -12,8 +13,45 @@ from PIL import Image
 from glob import glob
 import random
 import torchvision.transforms.functional as TF
+import torchvision.transforms as transforms
 
 random.seed(1143)
+
+
+def add_gaussian_noise(img, sigma_range=(0.01, 0.05)):
+    """Add Gaussian noise to image tensor"""
+    if random.random() > 0.5:  # 50% probability
+        sigma = random.uniform(*sigma_range)
+        noise = torch.randn_like(img) * sigma
+        noisy_img = img + noise
+        return torch.clamp(noisy_img, 0, 1)
+    return img
+
+
+def add_poisson_noise(img, scale_range=(0.01, 0.03)):
+    """Add Poisson-like noise to image tensor"""
+    if random.random() > 0.7:  # 30% probability
+        scale = random.uniform(*scale_range)
+        noise = torch.sqrt(img + 0.001) * torch.randn_like(img) * scale
+        noisy_img = img + noise
+        return torch.clamp(noisy_img, 0, 1)
+    return img
+
+
+def apply_color_jitter(img, brightness=0.1, contrast=0.1, saturation=0.1, hue=0.05):
+    """Apply color jitter to image tensor"""
+    if random.random() > 0.5:  # 50% probability
+        # Convert to PIL for color jitter, then back to tensor
+        img_pil = TF.to_pil_image(img)
+        jitter = transforms.ColorJitter(
+            brightness=brightness,
+            contrast=contrast,
+            saturation=saturation,
+            hue=hue
+        )
+        img_pil = jitter(img_pil)
+        return TF.to_tensor(img_pil)
+    return img
 
 
 def populate_train_list(images_path, mode='train'):
@@ -32,14 +70,22 @@ class lowlight_loader(data.Dataset):
         images_path: Path to low-light images
         mode: 'train', 'val', or 'test'
         patch_size: Size of training patches (default: 256)
+        use_noise_aug: Whether to use noise augmentation (default: True)
+        use_color_jitter: Whether to use color jitter (default: True)
     """
 
-    def __init__(self, images_path, mode='train', patch_size=256):
+    def __init__(self, images_path, mode='train', patch_size=256,
+                 use_noise_aug=True, use_color_jitter=True):
         self.train_list = populate_train_list(images_path, mode)
         self.mode = mode
         self.data_list = self.train_list
         self.patch_size = patch_size
+        self.use_noise_aug = use_noise_aug and mode == 'train'
+        self.use_color_jitter = use_color_jitter and mode == 'train'
         print(f"Total {mode} examples:", len(self.train_list))
+        if mode == 'train':
+            print(f"  Noise augmentation: {self.use_noise_aug}")
+            print(f"  Color jitter: {self.use_color_jitter}")
 
     def __getitem__(self, index):
         data_lowlight_path = self.data_list[index]
@@ -62,7 +108,7 @@ class lowlight_loader(data.Dataset):
             data_lowlight = data_lowlight[:, rr:rr + ps, cc:cc + ps]
             data_highlight = data_highlight[:, rr:rr + ps, cc:cc + ps]
 
-            # Data Augmentations
+            # Geometric Augmentations
             if aug == 1:
                 data_lowlight = data_lowlight.flip(1)
                 data_highlight = data_highlight.flip(1)
@@ -84,6 +130,15 @@ class lowlight_loader(data.Dataset):
             elif aug == 7:
                 data_lowlight = torch.rot90(data_lowlight.flip(2), dims=(1, 2))
                 data_highlight = torch.rot90(data_highlight.flip(2), dims=(1, 2))
+
+            # Noise Augmentation (only on low-light input to simulate real-world noise)
+            if self.use_noise_aug:
+                data_lowlight = add_gaussian_noise(data_lowlight)
+                data_lowlight = add_poisson_noise(data_lowlight)
+
+            # Color Jitter (applied to both for color diversity training)
+            if self.use_color_jitter:
+                data_lowlight = apply_color_jitter(data_lowlight)
 
             filename = os.path.splitext(os.path.split(data_lowlight_path)[-1])[0]
             return data_lowlight, data_highlight, filename
