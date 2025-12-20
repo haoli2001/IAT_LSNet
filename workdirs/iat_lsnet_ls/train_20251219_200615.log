@@ -1,0 +1,45 @@
+2025-12-19 20:06:15 - Experiment: iat_lsnet_ls
+2025-12-19 20:06:15 - Log file: ./workdirs/iat_lsnet_ls/train_20251219_200615.log
+2025-12-19 20:06:15 - Arguments: Namespace(batch_size=4, epochs=3, gpu='0', l1_weight=1.0, local_type='ls', log_freq=50, lr=0.0002, model='iat_lsnet', num_workers=0, patch_size=256, resume=None, save_dir='./workdirs', save_freq=10, seed=42, ssim_weight=0.5, train_path='/mnt/d/GraduateDesign/lol_dataset/our485/low/', val_path='/mnt/d/GraduateDesign/lol_dataset/eval15/low/', weight_decay=0.0001, with_global=True)
+2025-12-19 20:06:15 - Tensorboard log dir: ./workdirs/iat_lsnet_ls/tensorboard
+2025-12-19 20:06:15 - Loading data...
+2025-12-19 20:06:15 - Train samples: 485, Val samples: 15
+2025-12-19 20:06:15 - Building model...
+2025-12-19 20:06:16 - Model: iat_lsnet
+2025-12-19 20:06:16 - Total parameters: 94,010
+2025-12-19 20:06:16 - Trainable parameters: 94,010
+2025-12-19 20:06:16 - Loss: L1 weight=1.0, SSIM weight=0.5
+2025-12-19 20:06:16 - Optimizer: AdamW, lr=0.0002, weight_decay=0.0001
+2025-12-19 20:06:16 - Scheduler: CosineAnnealingLR, T_max=3
+2025-12-19 20:06:16 - ============================================================
+2025-12-19 20:06:16 - Starting training...
+2025-12-19 20:06:16 - ============================================================
+2025-12-19 20:06:16 - 
+Epoch 1/3, LR: 0.000200
+2025-12-19 20:06:27 - Epoch [1][50/121] Loss: 0.5382 (L1: 0.2128, SSIM: 0.6508) PSNR: 11.75 SSIM: 0.3492 Time: 11.5s
+2025-12-19 20:06:37 - Epoch [1][100/121] Loss: 0.4715 (L1: 0.1842, SSIM: 0.5747) PSNR: 13.08 SSIM: 0.4253 Time: 21.7s
+2025-12-19 20:06:42 - Train Epoch 1 Summary - Loss: 0.4544, PSNR: 13.31, SSIM: 0.4504
+2025-12-19 20:06:42 - Validation - Loss: 0.3623 (L1: 0.1561, SSIM: 0.4126) PSNR: 15.44 SSIM: 0.5874
+2025-12-19 20:06:42 - *** New best PSNR: 15.44 ***
+2025-12-19 20:06:43 - *** New best SSIM: 0.5874 ***
+2025-12-19 20:06:43 - 
+Epoch 2/3, LR: 0.000150
+2025-12-19 20:06:53 - Epoch [2][50/121] Loss: 0.3251 (L1: 0.1346, SSIM: 0.3811) PSNR: 15.73 SSIM: 0.6189 Time: 10.4s
+2025-12-19 20:07:04 - Epoch [2][100/121] Loss: 0.3255 (L1: 0.1372, SSIM: 0.3765) PSNR: 15.59 SSIM: 0.6235 Time: 20.9s
+2025-12-19 20:07:08 - Train Epoch 2 Summary - Loss: 0.3191, PSNR: 15.76, SSIM: 0.6314
+2025-12-19 20:07:09 - Validation - Loss: 0.3008 (L1: 0.1284, SSIM: 0.3447) PSNR: 16.66 SSIM: 0.6553
+2025-12-19 20:07:09 - *** New best PSNR: 16.66 ***
+2025-12-19 20:07:09 - *** New best SSIM: 0.6553 ***
+2025-12-19 20:07:09 - 
+Epoch 3/3, LR: 0.000051
+2025-12-19 20:07:20 - Epoch [3][50/121] Loss: 0.2987 (L1: 0.1284, SSIM: 0.3405) PSNR: 16.23 SSIM: 0.6595 Time: 10.6s
+2025-12-19 20:07:30 - Epoch [3][100/121] Loss: 0.2961 (L1: 0.1271, SSIM: 0.3381) PSNR: 16.30 SSIM: 0.6619 Time: 21.1s
+2025-12-19 20:07:34 - Train Epoch 3 Summary - Loss: 0.2928, PSNR: 16.27, SSIM: 0.6686
+2025-12-19 20:07:35 - Validation - Loss: 0.2941 (L1: 0.1274, SSIM: 0.3333) PSNR: 16.68 SSIM: 0.6667
+2025-12-19 20:07:35 - *** New best PSNR: 16.68 ***
+2025-12-19 20:07:35 - *** New best SSIM: 0.6667 ***
+2025-12-19 20:07:35 - ============================================================
+2025-12-19 20:07:35 - Training completed!
+2025-12-19 20:07:35 - Best PSNR: 16.68
+2025-12-19 20:07:35 - Best SSIM: 0.6667
+2025-12-19 20:07:35 - ============================================================
