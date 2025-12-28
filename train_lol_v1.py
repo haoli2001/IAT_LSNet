@@ -263,7 +263,14 @@ def validate(model, val_loader, criterion, epoch, args, logger, writer=None):
         _, _, enhanced = model(low)
         enhanced = enhanced.clamp(0, 1)
 
-        loss = criterion(enhanced, high)
+        criterion_output = criterion(enhanced, high)
+
+        # Handle different loss function return types
+        if args.loss_type == 'enhanced':
+            loss, loss_dict = criterion_output
+        else:
+            loss = criterion_output
+
         l1_loss = l1_loss_fn(enhanced, high)
         ssim_loss = ssim_loss_fn(enhanced, high)
         psnr = calculate_psnr(enhanced, high)

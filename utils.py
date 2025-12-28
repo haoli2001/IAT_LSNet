@@ -312,7 +312,7 @@ class EnhancedCombinedLoss(nn.Module):
         ssim = self.ssim_loss(pred, target)
         perceptual = self.perceptual_loss(pred, target)
         color = self.color_loss(pred, target)
-        spa = self.spa_loss(target, pred)  # Note: L_spa takes (org, enhance) order
+        spa = torch.mean(self.spa_loss(target, pred))  # Note: L_spa takes (org, enhance) order, returns tensor
         exp = self.exp_loss(pred)
 
         total_loss = (self.char_weight * char +
