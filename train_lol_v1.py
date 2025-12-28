@@ -80,6 +80,8 @@ def parse_args():
                         help='Learning rate')
     parser.add_argument('--weight_decay', type=float, default=1e-4,
                         help='Weight decay')
+    parser.add_argument('--min_lr', type=float, default=1e-7,
+                        help='Minimum learning rate for cosine annealing')
 
     # Loss
     parser.add_argument('--loss_type', type=str, default='combined', choices=['combined', 'enhanced'],
@@ -366,8 +368,8 @@ def main():
     logger.info(f'Optimizer: AdamW, lr={args.lr}, weight_decay={args.weight_decay}')
 
     # Learning rate scheduler
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
-    logger.info(f'Scheduler: CosineAnnealingLR, T_max={args.epochs}')
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=args.min_lr)
+    logger.info(f'Scheduler: CosineAnnealingLR, T_max={args.epochs}, eta_min={args.min_lr}')
 
     # Resume
     start_epoch = 1
