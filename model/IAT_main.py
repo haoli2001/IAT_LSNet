@@ -19,7 +19,7 @@ class Local_pred(nn.Module):
     def __init__(self, dim=16, number=4, type='ccc'):
         super(Local_pred, self).__init__()
         self.conv1 = nn.Conv2d(3, dim, 3, padding=1, groups=1)
-        self.relu = nn.LeakyReLU(negative_slope=0.2, inplace=True)
+        self.relu = nn.GELU()
 
         block = CBlock_ln(dim)
         block_t = SwinTransformerBlock(dim)
@@ -31,8 +31,8 @@ class Local_pred(nn.Module):
         elif type == 'cct':
             blocks1, blocks2 = [block, block, block_t], [block, block, block_t]
 
-        self.mul_blocks = nn.Sequential(*blocks1, nn.Conv2d(dim, 3, 3, 1, 1), nn.ReLU())
-        self.add_blocks = nn.Sequential(*blocks2, nn.Conv2d(dim, 3, 3, 1, 1), nn.Tanh())
+        self.mul_blocks = nn.Sequential(*blocks1, nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
+        self.add_blocks = nn.Sequential(*blocks2, nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
 
     def forward(self, img):
         img1 = self.relu(self.conv1(img))
@@ -46,7 +46,7 @@ class Local_pred_S(nn.Module):
     def __init__(self, in_dim=3, dim=16, number=4, type='ccc'):
         super(Local_pred_S, self).__init__()
         self.conv1 = nn.Conv2d(in_dim, dim, 3, padding=1, groups=1)
-        self.relu = nn.LeakyReLU(negative_slope=0.2, inplace=True)
+        self.relu = nn.GELU()
 
         block = CBlock_ln(dim)
         block_t = SwinTransformerBlock(dim)
@@ -61,8 +61,8 @@ class Local_pred_S(nn.Module):
         self.mul_blocks = nn.Sequential(*blocks1)
         self.add_blocks = nn.Sequential(*blocks2)
 
-        self.mul_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.ReLU())
-        self.add_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.Tanh())
+        self.mul_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
+        self.add_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
@@ -97,7 +97,7 @@ class Local_pred_LS(nn.Module):
     def __init__(self, in_dim=3, dim=16, number=4, type='ls'):
         super(Local_pred_LS, self).__init__()
         self.conv1 = nn.Conv2d(in_dim, dim, 3, padding=1, groups=1)
-        self.relu = nn.LeakyReLU(negative_slope=0.2, inplace=True)
+        self.relu = nn.GELU()
 
         if type == 'ls':
             # All LSConv blocks
@@ -119,8 +119,8 @@ class Local_pred_LS(nn.Module):
         self.mul_blocks = nn.Sequential(*blocks1)
         self.add_blocks = nn.Sequential(*blocks2)
 
-        self.mul_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.ReLU())
-        self.add_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.Tanh())
+        self.mul_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
+        self.add_end = nn.Sequential(nn.Conv2d(dim, 3, 3, 1, 1), nn.GELU())
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
