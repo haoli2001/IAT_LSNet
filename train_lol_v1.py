@@ -292,8 +292,8 @@ def main():
     logger.info(f'Optimizer: AdamW, lr={args.lr}, weight_decay={args.weight_decay}')
 
     # Learning rate scheduler
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
-    logger.info(f'Scheduler: CosineAnnealingLR, T_max={args.epochs}')
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-7)
+    logger.info(f'Scheduler: CosineAnnealingLR, T_max={args.epochs}, eta_min=1e-7')
 
     # Resume
     start_epoch = 1
