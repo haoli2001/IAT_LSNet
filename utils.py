@@ -6,6 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from math import exp
+import torchvision.models as models
 
 
 class L_color(nn.Module):
@@ -204,6 +205,131 @@ class CombinedLoss(nn.Module):
         l1 = self.l1_loss(pred, target)
         ssim = self.ssim_loss(pred, target)
         return self.l1_weight * l1 + self.ssim_weight * ssim
+
+
+class VGGPerceptualLoss(nn.Module):
+    """VGG-based perceptual loss for better texture and color"""
+    def __init__(self, layers=[2, 7, 12, 21], weights=[1.0, 1.0, 1.0, 1.0]):
+        super(VGGPerceptualLoss, self).__init__()
+        vgg = models.vgg16(pretrained=True).features
+        self.layers = layers
+        self.weights = weights
+        self.slices = nn.ModuleList()
+
+        prev_layer = 0
+        for layer in layers:
+            self.slices.append(nn.Sequential(*list(vgg.children())[prev_layer:layer]))
+            prev_layer = layer
+
+        # Freeze VGG parameters
+        for param in self.parameters():
+            param.requires_grad = False
+
+        # Normalization for VGG (ImageNet stats)
+        self.register_buffer('mean', torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer('std', torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+
+    def normalize(self, x):
+        return (x - self.mean) / self.std
+
+    def forward(self, pred, target):
+        pred = self.normalize(pred)
+        target = self.normalize(target)
+
+        loss = 0.0
+        pred_feat = pred
+        target_feat = target
+
+        for i, slice_net in enumerate(self.slices):
+            pred_feat = slice_net(pred_feat)
+            target_feat = slice_net(target_feat)
+            loss += self.weights[i] * F.l1_loss(pred_feat, target_feat)
+
+        return loss
+
+
+class ColorConsistencyLoss(nn.Module):
+    """
+    Color consistency loss to prevent color shift
+    Measures the difference in color distribution between pred and target
+    """
+    def __init__(self):
+        super(ColorConsistencyLoss, self).__init__()
+
+    def forward(self, pred, target):
+        # Mean color difference per channel
+        pred_mean = torch.mean(pred, dim=[2, 3], keepdim=True)
+        target_mean = torch.mean(target, dim=[2, 3], keepdim=True)
+        mean_loss = F.l1_loss(pred_mean, target_mean)
+
+        # Standard deviation difference per channel
+        pred_std = torch.std(pred, dim=[2, 3], keepdim=True)
+        target_std = torch.std(target, dim=[2, 3], keepdim=True)
+        std_loss = F.l1_loss(pred_std, target_std)
+
+        # Color histogram correlation loss (simplified)
+        pred_rgb = pred.view(pred.size(0), 3, -1)
+        target_rgb = target.view(target.size(0), 3, -1)
+
+        # Compute channel correlation
+        pred_corr = torch.bmm(pred_rgb, pred_rgb.transpose(1, 2)) / pred_rgb.size(2)
+        target_corr = torch.bmm(target_rgb, target_rgb.transpose(1, 2)) / target_rgb.size(2)
+        corr_loss = F.l1_loss(pred_corr, target_corr)
+
+        return mean_loss + 0.5 * std_loss + 0.5 * corr_loss
+
+
+class EnhancedCombinedLoss(nn.Module):
+    """
+    Enhanced loss function with multiple components:
+    - Charbonnier Loss (smooth L1)
+    - SSIM Loss
+    - VGG Perceptual Loss
+    - Color Consistency Loss
+    - Spatial Consistency Loss (L_spa)
+    - Exposure Control Loss (L_exp)
+    """
+    def __init__(self, char_weight=1.0, ssim_weight=1.0,
+                 perceptual_weight=0.1, color_weight=0.5,
+                 spa_weight=0.1, exp_weight=0.1):
+        super(EnhancedCombinedLoss, self).__init__()
+        self.char_loss = CharbonnierLoss(eps=1e-3)
+        self.ssim_loss = SSIMLoss()
+        self.perceptual_loss = VGGPerceptualLoss()
+        self.color_loss = ColorConsistencyLoss()
+        self.spa_loss = L_spa()
+        self.exp_loss = L_exp(patch_size=16, mean_val=0.6)
+
+        self.char_weight = char_weight
+        self.ssim_weight = ssim_weight
+        self.perceptual_weight = perceptual_weight
+        self.color_weight = color_weight
+        self.spa_weight = spa_weight
+        self.exp_weight = exp_weight
+
+    def forward(self, pred, target):
+        char = self.char_loss(pred, target)
+        ssim = self.ssim_loss(pred, target)
+        perceptual = self.perceptual_loss(pred, target)
+        color = self.color_loss(pred, target)
+        spa = torch.mean(self.spa_loss(target, pred))  # Note: L_spa takes (org, enhance) order, returns tensor
+        exp = self.exp_loss(pred)
+
+        total_loss = (self.char_weight * char +
+                      self.ssim_weight * ssim +
+                      self.perceptual_weight * perceptual +
+                      self.color_weight * color +
+                      self.spa_weight * spa +
+                      self.exp_weight * exp)
+
+        return total_loss, {
+            'char': char.item(),
+            'ssim': ssim.item(),
+            'perceptual': perceptual.item(),
+            'color': color.item(),
+            'spa': spa.item(),
+            'exp': exp.item()
+        }
 
 
 def calculate_psnr(img1, img2):

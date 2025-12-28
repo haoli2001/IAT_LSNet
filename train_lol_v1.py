@@ -17,7 +17,7 @@ import numpy as np
 from model.IAT_main import IAT, IAT_LSNet
 from data_loaders.lol_v1 import lowlight_loader
 from utils import (
-    CombinedLoss, CharbonnierLoss, SSIMLoss,
+    CombinedLoss, EnhancedCombinedLoss, CharbonnierLoss, SSIMLoss,
     calculate_psnr, calculate_ssim, AverageMeter
 )
 
@@ -90,10 +90,20 @@ def parse_args():
                         help='Random rotation range in degrees (±N)')
 
     # Loss
+    parser.add_argument('--loss_type', type=str, default='combined', choices=['combined', 'enhanced'],
+                        help='Type of loss function')
     parser.add_argument('--l1_weight', type=float, default=1.0,
-                        help='Weight for L1 loss')
-    parser.add_argument('--ssim_weight', type=float, default=0.5,
+                        help='Weight for L1/Charbonnier loss')
+    parser.add_argument('--ssim_weight', type=float, default=1.0,
                         help='Weight for SSIM loss')
+    parser.add_argument('--perceptual_weight', type=float, default=0.1,
+                        help='Weight for perceptual loss (EnhancedLoss only)')
+    parser.add_argument('--color_weight', type=float, default=0.5,
+                        help='Weight for color consistency loss (EnhancedLoss only)')
+    parser.add_argument('--spa_weight', type=float, default=0.1,
+                        help='Weight for spatial consistency loss (EnhancedLoss only)')
+    parser.add_argument('--exp_weight', type=float, default=0.1,
+                        help='Weight for exposure control loss (EnhancedLoss only)')
 
     # Checkpoints
     parser.add_argument('--save_dir', type=str, default='./workdirs',
@@ -141,13 +151,23 @@ def train_one_epoch(model, train_loader, criterion, optimizer, epoch, args, logg
     loss_meter = AverageMeter()
     psnr_meter = AverageMeter()
     ssim_meter = AverageMeter()
-    l1_meter = AverageMeter()
-    ssim_loss_meter = AverageMeter()
+
+    # Initialize meters for enhanced loss components
+    use_enhanced_loss = args.loss_type == 'enhanced'
+    if use_enhanced_loss:
+        char_meter = AverageMeter()
+        ssim_loss_meter = AverageMeter()
+        perceptual_meter = AverageMeter()
+        color_meter = AverageMeter()
+        spa_meter = AverageMeter()
+        exp_meter = AverageMeter()
+    else:
+        l1_meter = AverageMeter()
+        ssim_loss_meter = AverageMeter()
+        l1_loss_fn = nn.L1Loss()
+        ssim_loss_fn = SSIMLoss()
 
     start_time = time.time()
-
-    l1_loss_fn = nn.L1Loss()
-    ssim_loss_fn = SSIMLoss()
 
     for i, (low, high, _) in enumerate(train_loader):
         low = low.cuda()
@@ -155,12 +175,17 @@ def train_one_epoch(model, train_loader, criterion, optimizer, epoch, args, logg
 
         # Forward
         _, _, enhanced = model(low)
-        loss = criterion(enhanced, high)
+        criterion_output = criterion(enhanced, high)
 
-        # Calculate individual losses for logging
-        with torch.no_grad():
-            l1_loss = l1_loss_fn(enhanced, high)
-            ssim_loss = ssim_loss_fn(enhanced, high)
+        # Handle different loss function return types
+        if use_enhanced_loss:
+            loss, loss_dict = criterion_output
+        else:
+            loss = criterion_output
+            # Calculate individual losses for logging (basic loss)
+            with torch.no_grad():
+                l1_loss = l1_loss_fn(enhanced, high)
+                ssim_loss = ssim_loss_fn(enhanced, high)
 
         # Backward
         optimizer.zero_grad()
@@ -176,24 +201,52 @@ def train_one_epoch(model, train_loader, criterion, optimizer, epoch, args, logg
         loss_meter.update(loss.item(), low.size(0))
         psnr_meter.update(psnr, low.size(0))
         ssim_meter.update(ssim_val, low.size(0))
-        l1_meter.update(l1_loss.item(), low.size(0))
-        ssim_loss_meter.update(ssim_loss.item(), low.size(0))
+
+        # Update loss component meters
+        if use_enhanced_loss:
+            if loss_dict:
+                char_meter.update(loss_dict['char'], low.size(0))
+                ssim_loss_meter.update(loss_dict['ssim'], low.size(0))
+                perceptual_meter.update(loss_dict['perceptual'], low.size(0))
+                color_meter.update(loss_dict['color'], low.size(0))
+                spa_meter.update(loss_dict['spa'], low.size(0))
+                exp_meter.update(loss_dict['exp'], low.size(0))
+        else:
+            l1_meter.update(l1_loss.item(), low.size(0))
+            ssim_loss_meter.update(ssim_loss.item(), low.size(0))
 
         if (i + 1) % args.log_freq == 0:
             elapsed = time.time() - start_time
-            msg = (f'Epoch [{epoch}][{i+1}/{len(train_loader)}] '
-                   f'Loss: {loss_meter.avg:.4f} (L1: {l1_meter.avg:.4f}, SSIM: {ssim_loss_meter.avg:.4f}) '
-                   f'PSNR: {psnr_meter.avg:.2f} SSIM: {ssim_meter.avg:.4f} '
-                   f'Time: {elapsed:.1f}s')
+            if use_enhanced_loss:
+                msg = (f'Epoch [{epoch}][{i+1}/{len(train_loader)}] '
+                       f'Loss: {loss_meter.avg:.4f} (Char: {char_meter.avg:.4f}, SSIM: {ssim_loss_meter.avg:.4f}, '
+                       f'Perceptual: {perceptual_meter.avg:.4f}, Color: {color_meter.avg:.4f}, '
+                       f'Spa: {spa_meter.avg:.4f}, Exp: {exp_meter.avg:.4f}) '
+                       f'PSNR: {psnr_meter.avg:.2f} SSIM: {ssim_meter.avg:.4f} '
+                       f'Time: {elapsed:.1f}s')
+            else:
+                msg = (f'Epoch [{epoch}][{i+1}/{len(train_loader)}] '
+                       f'Loss: {loss_meter.avg:.4f} (L1: {l1_meter.avg:.4f}, SSIM: {ssim_loss_meter.avg:.4f}) '
+                       f'PSNR: {psnr_meter.avg:.2f} SSIM: {ssim_meter.avg:.4f} '
+                       f'Time: {elapsed:.1f}s')
             logger.info(msg)
 
     # Log to tensorboard
     if writer:
         writer.add_scalar('Train/Loss', loss_meter.avg, epoch)
-        writer.add_scalar('Train/L1_Loss', l1_meter.avg, epoch)
-        writer.add_scalar('Train/SSIM_Loss', ssim_loss_meter.avg, epoch)
         writer.add_scalar('Train/PSNR', psnr_meter.avg, epoch)
         writer.add_scalar('Train/SSIM', ssim_meter.avg, epoch)
+
+        if use_enhanced_loss:
+            writer.add_scalar('Train/Char_Loss', char_meter.avg, epoch)
+            writer.add_scalar('Train/SSIM_Loss', ssim_loss_meter.avg, epoch)
+            writer.add_scalar('Train/Perceptual_Loss', perceptual_meter.avg, epoch)
+            writer.add_scalar('Train/Color_Loss', color_meter.avg, epoch)
+            writer.add_scalar('Train/Spa_Loss', spa_meter.avg, epoch)
+            writer.add_scalar('Train/Exp_Loss', exp_meter.avg, epoch)
+        else:
+            writer.add_scalar('Train/L1_Loss', l1_meter.avg, epoch)
+            writer.add_scalar('Train/SSIM_Loss', ssim_loss_meter.avg, epoch)
 
     return loss_meter.avg, psnr_meter.avg, ssim_meter.avg
 
@@ -218,7 +271,14 @@ def validate(model, val_loader, criterion, epoch, args, logger, writer=None):
         _, _, enhanced = model(low)
         enhanced = enhanced.clamp(0, 1)
 
-        loss = criterion(enhanced, high)
+        criterion_output = criterion(enhanced, high)
+
+        # Handle different loss function return types
+        if args.loss_type == 'enhanced':
+            loss, loss_dict = criterion_output
+        else:
+            loss = criterion_output
+
         l1_loss = l1_loss_fn(enhanced, high)
         ssim_loss = ssim_loss_fn(enhanced, high)
         psnr = calculate_psnr(enhanced, high)
@@ -298,9 +358,23 @@ def main():
     logger.info(f'Trainable parameters: {trainable_params:,}')
 
     # Loss and optimizer
-    criterion = CombinedLoss(l1_weight=args.l1_weight, ssim_weight=args.ssim_weight).cuda()
+    if args.loss_type == 'enhanced':
+        criterion = EnhancedCombinedLoss(
+            char_weight=args.l1_weight,
+            ssim_weight=args.ssim_weight,
+            perceptual_weight=args.perceptual_weight,
+            color_weight=args.color_weight,
+            spa_weight=args.spa_weight,
+            exp_weight=args.exp_weight
+        ).cuda()
+        logger.info(f'Loss: Enhanced (Char={args.l1_weight}, SSIM={args.ssim_weight}, '
+                   f'Perceptual={args.perceptual_weight}, Color={args.color_weight}, '
+                   f'Spa={args.spa_weight}, Exp={args.exp_weight})')
+    else:
+        criterion = CombinedLoss(l1_weight=args.l1_weight, ssim_weight=args.ssim_weight).cuda()
+        logger.info(f'Loss: Combined (L1={args.l1_weight}, SSIM={args.ssim_weight})')
+
     optimizer = optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    logger.info(f'Loss: L1 weight={args.l1_weight}, SSIM weight={args.ssim_weight}')
     logger.info(f'Optimizer: AdamW, lr={args.lr}, weight_decay={args.weight_decay}')
 
     # Learning rate scheduler
