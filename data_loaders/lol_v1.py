@@ -1,5 +1,6 @@
 """
 Data loader for LOL-v1 dataset
+Enhanced with noise augmentation, color jitter, and random rotation
 """
 import os
 import os.path as osp
@@ -12,8 +13,45 @@ from PIL import Image
 from glob import glob
 import random
 import torchvision.transforms.functional as TF
+import torchvision.transforms as transforms
 
 random.seed(1143)
+
+
+def add_gaussian_noise(img, sigma_range=(0.01, 0.05)):
+    """Add Gaussian noise to image tensor"""
+    if random.random() > 0.5:  # 50% probability
+        sigma = random.uniform(*sigma_range)
+        noise = torch.randn_like(img) * sigma
+        noisy_img = img + noise
+        return torch.clamp(noisy_img, 0, 1)
+    return img
+
+
+def add_poisson_noise(img, scale_range=(0.01, 0.03)):
+    """Add Poisson-like noise to image tensor"""
+    if random.random() > 0.7:  # 30% probability
+        scale = random.uniform(*scale_range)
+        noise = torch.sqrt(img + 0.001) * torch.randn_like(img) * scale
+        noisy_img = img + noise
+        return torch.clamp(noisy_img, 0, 1)
+    return img
+
+
+def apply_color_jitter(img, brightness=0.1, contrast=0.1, saturation=0.1, hue=0.1):
+    """Apply color jitter to image tensor"""
+    if random.random() > 0.5:  # 50% probability
+        # Convert to PIL for color jitter, then back to tensor
+        img_pil = TF.to_pil_image(img)
+        jitter = transforms.ColorJitter(
+            brightness=brightness,
+            contrast=contrast,
+            saturation=saturation,
+            hue=hue
+        )
+        img_pil = jitter(img_pil)
+        return TF.to_tensor(img_pil)
+    return img
 
 
 def populate_train_list(images_path, mode='train'):
@@ -32,14 +70,25 @@ class lowlight_loader(data.Dataset):
         images_path: Path to low-light images
         mode: 'train', 'val', or 'test'
         patch_size: Size of training patches (default: 256)
+        use_noise_aug: Whether to use noise augmentation (default: True)
+        use_color_jitter: Whether to use color jitter (default: True)
+        rotation_degrees: Range for random rotation in degrees (default: 15)
     """
 
-    def __init__(self, images_path, mode='train', patch_size=256):
+    def __init__(self, images_path, mode='train', patch_size=256,
+                 use_noise_aug=True, use_color_jitter=True, rotation_degrees=15):
         self.train_list = populate_train_list(images_path, mode)
         self.mode = mode
         self.data_list = self.train_list
         self.patch_size = patch_size
+        self.use_noise_aug = use_noise_aug and mode == 'train'
+        self.use_color_jitter = use_color_jitter and mode == 'train'
+        self.rotation_degrees = rotation_degrees if mode == 'train' else 0
         print(f"Total {mode} examples:", len(self.train_list))
+        if mode == 'train':
+            print(f"  Noise augmentation: {self.use_noise_aug}")
+            print(f"  Color jitter: {self.use_color_jitter}")
+            print(f"  Rotation degrees: ±{self.rotation_degrees}")
 
     def __getitem__(self, index):
         data_lowlight_path = self.data_list[index]
@@ -84,6 +133,39 @@ class lowlight_loader(data.Dataset):
             elif aug == 7:
                 data_lowlight = torch.rot90(data_lowlight.flip(2), dims=(1, 2))
                 data_highlight = torch.rot90(data_highlight.flip(2), dims=(1, 2))
+
+            # Random rotation (±degrees) - 50% probability
+            if random.random() > 0.5 and self.rotation_degrees > 0:
+                angle = random.uniform(-self.rotation_degrees, self.rotation_degrees)
+
+                # Convert to PIL for rotation
+                data_lowlight_pil = TF.to_pil_image(data_lowlight)
+                data_highlight_pil = TF.to_pil_image(data_highlight)
+
+                # Rotate both with same angle
+                data_lowlight_pil = TF.rotate(
+                    data_lowlight_pil,
+                    angle,
+                    interpolation=transforms.InterpolationMode.BILINEAR
+                )
+                data_highlight_pil = TF.rotate(
+                    data_highlight_pil,
+                    angle,
+                    interpolation=transforms.InterpolationMode.BILINEAR
+                )
+
+                # Convert back to tensor
+                data_lowlight = TF.to_tensor(data_lowlight_pil)
+                data_highlight = TF.to_tensor(data_highlight_pil)
+
+            # Apply noise augmentation (only to low-light image)
+            if self.use_noise_aug:
+                data_lowlight = add_gaussian_noise(data_lowlight)
+                data_lowlight = add_poisson_noise(data_lowlight)
+
+            # Apply color jitter (only to low-light image)
+            if self.use_color_jitter:
+                data_lowlight = apply_color_jitter(data_lowlight, hue=0.1)
 
             filename = os.path.splitext(os.path.split(data_lowlight_path)[-1])[0]
             return data_lowlight, data_highlight, filename

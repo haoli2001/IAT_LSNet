@@ -81,6 +81,14 @@ def parse_args():
     parser.add_argument('--weight_decay', type=float, default=1e-4,
                         help='Weight decay')
 
+    # Data Augmentation
+    parser.add_argument('--use_noise_aug', action='store_true', default=True,
+                        help='Use noise augmentation')
+    parser.add_argument('--use_color_jitter', action='store_true', default=True,
+                        help='Use color jitter')
+    parser.add_argument('--rotation_degrees', type=int, default=15,
+                        help='Random rotation range in degrees (±N)')
+
     # Loss
     parser.add_argument('--l1_weight', type=float, default=1.0,
                         help='Weight for L1 loss')
@@ -262,7 +270,11 @@ def main():
 
     # Data
     logger.info('Loading data...')
-    train_dataset = lowlight_loader(args.train_path, mode='train', patch_size=args.patch_size)
+    train_dataset = lowlight_loader(
+        args.train_path, mode='train', patch_size=args.patch_size,
+        use_noise_aug=args.use_noise_aug, use_color_jitter=args.use_color_jitter,
+        rotation_degrees=args.rotation_degrees
+    )
     val_dataset = lowlight_loader(args.val_path, mode='test', patch_size=args.patch_size)
 
     train_loader = DataLoader(
